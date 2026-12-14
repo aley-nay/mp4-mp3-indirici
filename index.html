@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101113">
+<title>mp4/3</title>
+<style>
+:root{color-scheme:dark;font-family:"Segoe UI",system-ui,sans-serif;background:#101113;color:#f6f5f2}
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;display:grid;place-items:center;padding:28px;background:radial-gradient(ellipse at 50% 0%,#262b20 0%,transparent 65%)}
+main{max-width:610px;width:100%;padding:clamp(24px,6vw,56px);border:1px solid #373a36;border-radius:30px;background:#17191a;box-shadow:0 22px 80px #0006}
+.mark{display:grid;place-items:center;width:52px;height:52px;border-radius:16px;background:#d8fc77;color:#181e0c;font-size:32px;font-weight:700}
+h1{margin:24px 0 8px;font-size:clamp(42px,9vw,68px);line-height:1;letter-spacing:-.065em}
+p{margin:0;color:#b8bcb2;line-height:1.55}
+form{margin:30px 0 18px}
+label{display:block;margin-bottom:9px;font-size:.9rem;font-weight:650}
+input{width:100%;background:#101213;color:#f6f5f2;border:1px solid #50564a;border-radius:12px;padding:16px;font:inherit}
+input:focus{outline:2px solid #d8fc77;outline-offset:3px}
+input::placeholder{color:#9a9f95}
+.formats{display:flex;gap:12px;margin-top:16px}
+button{flex:1;min-height:52px;border:1px solid #d8fc77;border-radius:12px;color:#182108;background:#d8fc77;font:inherit;font-weight:700;cursor:pointer}
+button[value="mp3"]{color:#d8fc77;background:#22271d}
+button:hover:enabled{filter:brightness(1.12)}
+button:focus-visible{outline:2px solid white;outline-offset:3px}
+button:disabled{cursor:wait;opacity:.55}
+button[aria-busy="true"]{opacity:1}
+button[aria-busy="true"]::before{content:"";display:inline-block;vertical-align:-2px;margin-right:8px;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+#status{min-height:1.55em;margin-top:12px;font-size:.95rem;color:#cce989;text-align:center}
+#status[data-error="true"]{color:#ffb3a9}
+footer{border-top:1px solid #363833;padding-top:17px;color:#b8bcb2;font-size:.84rem;line-height:1.6}
+</style>
+<script>
+if (location.protocol === "file:") {
+  location.replace("http://127.0.0.1:8765/");
+}
+</script>
+</head>
+<body>
+<main>
+  <div class="mark" aria-hidden="true">↓</div>
+  <h1>mp4/3</h1>
+  <p>Bağlantıyı yapıştır, indirmek istediğin formatı seç.</p>
+  <form>
+    <label for="url">Video veya ses bağlantısı</label>
+    <input id="url" type="text" inputmode="url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-describedby="status">
+    <div class="formats">
+      <button type="button" value="mp4" aria-label="MP4 indir">MP4</button>
+      <button type="button" value="mp3" aria-label="MP3 indir">MP3</button>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </form>
+  <footer>YouTube · Instagram · X · TikTok · Pinterest<br>Video: MP4 · MP3</footer>
+</main>
+<script>
+const field = document.querySelector("#url");
+const resultText = document.querySelector("#status");
+const buttons = document.querySelectorAll(".formats button");
+
+function show(message, isError = false) {
+  resultText.textContent = message;
+  resultText.dataset.error = String(isError);
+}
+
+async function start(button) {
+  const url = field.value.trim();
+  const format = button.value;
+  if (field.readOnly) return;
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) {
+    show("Başarısız", true);
+    field.focus();
+    return;
+  }
+  show("");
+  field.readOnly = true;
+  buttons.forEach(item => item.disabled = true);
+  button.setAttribute("aria-busy", "true");
+  try {
+    const response = await fetch("/indir", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url, format})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      show(result.error || "Başarısız", true);
+      return;
+    }
+    if (result.format !== format.toUpperCase()) throw new Error();
+    const file = await fetch(result.download);
+    const mimeType = format === "mp4" ? "video/mp4" : "audio/mpeg";
+    if (!file.ok || file.headers.get("Content-Type") !== mimeType) throw new Error();
+    const data = await file.blob();
+    if (!data.size) throw new Error();
+    const disposition = file.headers.get("Content-Disposition") || "";
+    const filename = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const link = document.createElement("a");
+    link.download = filename ? decodeURIComponent(filename[1]) : "mp4-3." + format;
+    link.href = URL.createObjectURL(data);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    show("Başarılı");
+    field.value = "";
+  } catch {
+    show("İndirme tamamlanamadı. mp4/3 açık mı?", true);
+  } finally {
+    field.readOnly = false;
+    buttons.forEach(item => item.disabled = false);
+    button.removeAttribute("aria-busy");
+  }
+}
+
+field.addEventListener("input", () => show(""));
+field.form.addEventListener("submit", event => event.preventDefault());
+buttons.forEach(button => button.addEventListener("click", () => start(button)));
+</script>
+</body>
+</html>
+
